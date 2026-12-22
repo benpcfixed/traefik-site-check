@@ -1,0 +1,90 @@
+# =============================================================================
+# traefik_site_check.conf - what traefik_site_check.sh must verify
+# Copy to traefik_site_check.conf and adapt. One instruction per line, fields
+# separated by "|". Lines starting with "#" are ignored.
+# =============================================================================
+
+# --- Settings: set|KEY|value ---------------------------------------------------
+# Language of the report: en or fr.
+set|LANG|en
+
+# Name of the Traefik container.
+set|TRAEFIK_CONTAINER|traefik
+
+# Where the requests are sent:
+#   container   to the IP of the Traefik container (bypasses DNS, proxies, CDN:
+#               tests Traefik itself). Requires access to Docker.
+#   dns         normal DNS resolution (tests the public path, CDN included).
+#   <IP>        to this address (ex: 192.0.2.10), for a Traefik on another host.
+set|CONNECT|container
+
+# Timeout of each request, in seconds.
+set|TIMEOUT|10
+
+# A certificate expiring in fewer days than this raises a warning.
+set|WARN_DAYS|30
+
+# Regular expression (case-insensitive) the certificate issuer must match.
+# Leave the value empty to accept any issuer.
+set|EXPECTED_ISSUER|let.s encrypt
+
+# acme.json analysis: yes / no.
+set|CHECK_ACME|yes
+# Path of acme.json INSIDE the Traefik container (read with "docker exec")...
+set|ACME_CONTAINER_PATH|/acme.json
+# ...or path on the host (takes precedence when set; usually requires root).
+# Example: /var/lib/docker/volumes/<volume>/_data/acme.json
+set|ACME_HOST_FILE|
+
+# Chain and host name of the served certificates: yes / no.
+set|VERIFY_CERT|yes
+
+# State of the Traefik container: yes / no / auto (only when Docker is needed).
+set|CHECK_CONTAINER|auto
+
+# Second path of the "site" lines: entry point of Traefik itself, useful with
+# CONNECT=dns when a tunnel or a CDN stands in front.
+# set|LOCAL_URL|http://127.0.0.1:8080
+# HTTPS port of the "site" lines.
+set|HTTPS_PORT|443
+
+# Traefik dynamic configuration: the hosts found in its Host(...) rules are
+# added to this file at each run (see also --no-sync, --add-host, --rm-host).
+# set|SYNC_DIR|/etc/traefik/dynamic
+
+# --- Domains: domain|name|fqdn -------------------------------------------------
+# Each domain is then written {name} in the URLs. With CHECK_ACME=yes the
+# script also verifies that acme.json holds a certificate covering each one.
+domain|main|apps.example.com
+# domain|dev|dev.example.com
+
+# --- Checks --------------------------------------------------------------------
+#   section|Title                      heading in the report
+#   redirect|Label|http://...          must answer 301/302/307/308 to https://
+#   http|Label|http://...              must answer 2xx or 3xx
+#   https|Label|https://...|ANSWER     must not answer 5xx; ANSWER (optional) is
+#                                      the expected answer; the certificate of the
+#                                      host is checked too
+#   site|host[/path]|ANSWER|LOCAL      whole site: HTTPS and certificate, then
+#                                      LOCAL_URL; "-" = path not checked
+#   ignore|host                        host never added automatically
+# Expected answer: 200, or 302,303, or 302>login.example.com
+
+section|HTTP to HTTPS redirections
+redirect|root|http://{main}/
+redirect|/MyApp|http://{main}/MyApp
+
+section|HTTP direct (routers serving plain HTTP)
+http|/Portal|http://{main}/Portal
+
+section|Traefik dashboard
+https|/dashboard/ (auth expected)|https://{main}/dashboard/|401
+
+section|HTTPS applications
+https|MyApp|https://{main}/MyApp
+https|MyApp API|https://{main}/MyAppApi
+https|Portal|https://{main}/Portal
+
+# section|Whole sites (public address, then LOCAL_URL)
+# site|app.example.com|302>login.example.com|403
+# site|docs.example.com|200|200

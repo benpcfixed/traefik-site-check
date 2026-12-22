@@ -1,0 +1,5 @@
+# real host names stay out of the repository
+*.conf
+*.conf.bak
+*.log
+__pycache__/
